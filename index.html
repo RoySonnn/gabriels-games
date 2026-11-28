@@ -1,0 +1,195 @@
+<title>Gabriel's Games</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+  :root{ --edge:#0c1118; color-scheme:dark; }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:#06104a; color:#eaf4ff;
+    font-family:'VT323',monospace; font-size:18px; min-height:100%;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:16px max(16px,env(safe-area-inset-right,0px)) 18px max(16px,env(safe-area-inset-left,0px));
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; overflow-x:hidden;
+  }
+  h1{ margin:0 0 8px; font-size:clamp(20px,4vw,30px); letter-spacing:1px; color:#cfe6ff }
+  .stage{ position:relative; width:100%; max-width:560px; aspect-ratio:480/320; border:4px solid var(--edge); background:#000; box-shadow:0 10px 0 rgba(0,0,0,.4) }
+  canvas{ display:block; width:100%; height:100%; image-rendering:pixelated; outline:none }
+  .footer{ margin-top:12px; font-size:16px; color:#9fc2ff; text-align:center; max-width:560px }
+  .footer b{ color:#eaf4ff }
+  /* a game opens inside its cube here */
+  #frameWrap{ position:absolute; inset:0; display:none; z-index:5; background:#140f0d }
+  #frameWrap.on{ display:block }
+  #frame{ width:100%; height:100%; border:0; display:block; background:#140f0d }
+  #backBtn{ position:absolute; top:8px; right:8px; z-index:6; cursor:pointer; font-family:'VT323',monospace; font-size:15px; color:#eafdef; background:rgba(12,17,24,.85); border:2px solid #8fe0ff; border-radius:6px; padding:4px 10px; box-shadow:0 2px 0 rgba(0,0,0,.4) }
+  /* loading screen shown while a game's cube is opening */
+  #loader{ position:absolute; inset:0; z-index:7; display:none; flex-direction:column; align-items:center; justify-content:center; gap:18px; background:radial-gradient(circle at 50% 42%, #142c74, #050c33 72%); font-family:'VT323',monospace }
+  #loader.on{ display:flex }
+  #loader .ring{ width:64px; height:64px; border-radius:50%; border:7px solid rgba(143,224,255,.18); border-top-color:#8fe0ff; border-right-color:#5a9bff; animation:spin .8s linear infinite; box-shadow:0 0 20px rgba(90,155,255,.55) }
+  @keyframes spin{ to{ transform:rotate(360deg) } }
+  #loader .bar{ width:190px; height:16px; border:2px solid #8fe0ff; border-radius:9px; background:rgba(8,16,54,.7); overflow:hidden; box-shadow:0 0 12px rgba(90,155,255,.4) }
+  #loader .bar i{ display:block; height:100%; width:100%; border-radius:7px; background:linear-gradient(90deg,#2f6bff,#8fe0ff); transform-origin:left; animation:grow 1.1s ease-in-out infinite }
+  @keyframes grow{ 0%{ transform:scaleX(0) } 60%{ transform:scaleX(1) } 100%{ transform:scaleX(1); opacity:.3 } }
+  #loader .txt{ color:#cfe6ff; font-size:24px; letter-spacing:3px }
+  #loader .txt b{ display:inline-block; animation:blink 1.1s steps(1,end) infinite }
+  #loader .txt b:nth-child(2){ animation-delay:.18s } #loader .txt b:nth-child(3){ animation-delay:.36s }
+  @keyframes blink{ 0%,100%{ opacity:.25 } 40%{ opacity:1 } }
+  /* welcome / how-to-play screen shown first */
+  #welcome{ position:absolute; inset:0; z-index:8; display:flex; align-items:center; justify-content:center; padding:10px; background:radial-gradient(circle at 50% 35%, #163a9e, #050c33 72%); font-family:'VT323',monospace; overflow:auto }
+  #welcome.hidden{ display:none }
+  #welcome .wcard{ width:100%; max-width:380px; max-height:100%; overflow:auto; text-align:center; color:#eaf4ff; background:rgba(8,16,48,.72); border:3px solid #8fe0ff; border-radius:14px; box-shadow:0 0 22px rgba(90,155,255,.5); padding:14px 16px }
+  #welcome h2{ margin:0 0 6px; font-size:26px; letter-spacing:2px; color:#ffd23c; text-shadow:0 0 12px rgba(255,210,60,.5) }
+  #welcome .wlead{ margin:0 0 8px; font-size:16px; color:#bfe0a9 }
+  #welcome .wlist{ list-style:none; margin:0 0 8px; padding:0; text-align:left; display:flex; flex-direction:column; gap:7px }
+  #welcome .wlist li{ font-size:15px; line-height:1.25; background:rgba(143,224,255,.08); border-radius:8px; padding:7px 9px }
+  #welcome .wlist b{ color:#8fe0ff }
+  #welcome .wtip{ margin:0 0 8px; font-size:14px; color:#9fc2ff }
+  #welcome .wgreet{ margin:0 0 10px; font-size:18px; color:#eaf4ff }
+  #welcome .wgreet b{ color:#ffd23c; font-size:20px }
+  #welcome #wplay{ cursor:pointer; font-family:'VT323',monospace; font-size:22px; letter-spacing:1px; color:#042; background:linear-gradient(180deg,#8fe0ff,#2f6bff); border:0; border-radius:10px; padding:8px 26px; box-shadow:0 5px 0 #1b3fcc }
+  #welcome #wplay:active{ transform:translateY(3px); box-shadow:0 2px 0 #1b3fcc }
+</style>
+
+<h1>Gabriel's Games</h1>
+
+<div class="stage" id="stage">
+  <canvas id="hub" width="480" height="320" tabindex="0"></canvas>
+  <div id="welcome">
+    <div class="wcard">
+      <h2>GABRIEL'S GAMES</h2>
+      <p class="wlead">Three mini-games made by Gabriel! Here's how to play:</p>
+      <ul class="wlist">
+        <li><b>🚶 Line Walker</b> — Walk around, dig for coins in the cave, dodge the monsters, buy the <b>Diamond pickaxe</b>, and beat the BOSS!</li>
+        <li><b>🏰 Final Crush</b> — You're in first-person! Pick a path, crush every boss and the King, grab pets, and survive darker and darker worlds.</li>
+        <li><b>🦖 Dino Run</b> — Jump and duck to escape the giant boulder. Grab coins and go for a high score!</li>
+      </ul>
+      <p class="wtip">💰 Collect coins in Dino Run and spend them in Line Walker · 🏆 beat the high scores and put your name on the boards!</p>
+      <p class="wgreet">Have fun playing! ❤️<br><b>— Gabriel</b></p>
+      <button id="wplay" type="button">▶ PLAY</button>
+    </div>
+  </div>
+  <div id="frameWrap">
+    <iframe id="frame" title="Game" allow="autoplay"></iframe>
+    <button id="backBtn" type="button">&#8617; Games</button>
+    <div id="loader">
+      <div class="ring"></div>
+      <div class="bar"><i></i></div>
+      <div class="txt">LOADING<b>.</b><b>.</b><b>.</b></div>
+    </div>
+  </div>
+</div>
+
+<p class="footer">Collect <b>coins</b> in <b>Dino Run</b> & spend them in <b>Line Walker</b> · crush a castle in <b>Final Crush</b>! · Created by <b>Gabriel</b> 🎮</p>
+
+<script>
+(function(){
+  "use strict";
+  const W = 480, H = 320;
+  const canvas = document.getElementById('hub');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const frameWrap = document.getElementById('frameWrap');
+  const frame = document.getElementById('frame');
+  const backBtn = document.getElementById('backBtn');
+  const loader = document.getElementById('loader');
+
+  const HUBL = { x:38, y:150, s:76 }, HUBM = { x:202, y:150, s:76 }, HUBR = { x:366, y:150, s:76 };   // the three cubes
+
+  function rrect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); ctx.fill(); }
+  function circle(x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); }
+  function cubeRect(c){ return { x:c.x-8, y:c.y-20, w:c.s+28, h:c.s+42 }; }
+  function inRect(r,mx,my){ return mx>=r.x && mx<=r.x+r.w && my>=r.y && my<=r.y+r.h; }
+
+  // ---- coin total: coins are earned INSIDE Temple Dash; shown here and spent in Line Walker ----
+  function loadCoins(){ try{ return parseInt(localStorage.getItem('gameCoins')||'0',10)||0; }catch(_){ return 0; } }
+  let coins = loadCoins();
+  function drawCoinBall(){
+    const x=28, y=32;
+    ctx.fillStyle='rgba(0,0,0,.3)'; circle(x+1,y+2,16);
+    ctx.fillStyle='#ffd23c'; circle(x,y,15);
+    ctx.strokeStyle='#b8860b'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(x,y,15,0,7); ctx.stroke();
+    ctx.fillStyle='#fff0a8'; circle(x-4,y-4,4);
+    ctx.fillStyle='#fff6c0'; ctx.font='22px "VT323", monospace'; ctx.textAlign='left'; ctx.textBaseline='middle';
+    ctx.fillText(''+coins, x+22, y+1);
+    ctx.fillStyle='#9fc2ff'; ctx.font='12px "VT323", monospace'; ctx.fillText('coins', x+22, y+16);
+    ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+  }
+
+  function drawWalkerIcon(cx,cy){
+    ctx.fillStyle='#c9b183'; ctx.fillRect(cx-18,cy+10,36,8);
+    ctx.fillStyle='#e0524a'; rrect(cx-6,cy-8,12,16,4);
+    ctx.fillStyle='#4a3326'; circle(cx,cy-10,6);
+    ctx.fillStyle='#f2c6a0'; circle(cx,cy-12,3.5);
+  }
+  function drawDinoIcon(cx,cy){
+    ctx.fillStyle='#4aae5a'; rrect(cx-11,cy-4,16,16,4); ctx.fillRect(cx+1,cy-14,13,13);
+    ctx.fillStyle='#3c8a44'; ctx.fillRect(cx-11,cy+10,4,6); ctx.fillRect(cx-3,cy+10,4,6);
+    ctx.fillStyle='#17110a'; ctx.fillRect(cx+9,cy-10,2.5,2.5);
+  }
+  function drawCrushIcon(cx,cy){
+    // a little castle getting crushed (a tower + flying blocks)
+    const cols=['#ff5a6a','#ffd23c','#7ecbff','#8fd49a'];
+    ctx.fillStyle='#c4ccd4'; ctx.fillRect(cx-9,cy-6,18,18);          // keep
+    ctx.fillStyle='#8a929c'; ctx.fillRect(cx-9,cy-10,5,5); ctx.fillRect(cx-2,cy-10,5,5); ctx.fillRect(cx+5,cy-10,5,5);  // battlements
+    ctx.fillStyle='#2a1c10'; ctx.fillRect(cx-3,cy+3,6,9);            // gate
+    // flying crushed blocks
+    ctx.fillStyle=cols[0]; ctx.fillRect(cx-17,cy-14,6,6);
+    ctx.fillStyle=cols[1]; ctx.fillRect(cx+12,cy-16,6,6);
+    ctx.fillStyle=cols[2]; ctx.fillRect(cx+15,cy-2,5,5);
+    ctx.fillStyle=cols[3]; ctx.fillRect(cx-18,cy+0,5,5);
+  }
+  function drawGameCube(c, label, kind){
+    const x=c.x, y=c.y, s=c.s, d=16, pulse=0.5+0.5*Math.sin(performance.now()/500);
+    ctx.fillStyle='rgba(120,210,255,'+(0.10+0.10*pulse)+')'; ctx.fillRect(x-12,y-14,s+28,s+d+30);
+    ctx.fillStyle='#2f6bff'; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+d,y-d); ctx.lineTo(x+s+d,y-d); ctx.lineTo(x+s,y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#1b3fcc'; ctx.beginPath(); ctx.moveTo(x+s,y); ctx.lineTo(x+s+d,y-d); ctx.lineTo(x+s+d,y+s-d); ctx.lineTo(x+s,y+s); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#2452ea'; ctx.fillRect(x,y,s,s);
+    ctx.strokeStyle='#8fe0ff'; ctx.lineWidth=2; ctx.strokeRect(x,y,s,s);
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+d,y-d); ctx.moveTo(x+s,y); ctx.lineTo(x+s+d,y-d); ctx.moveTo(x+s,y+s); ctx.lineTo(x+s+d,y+s-d); ctx.moveTo(x+d,y-d); ctx.lineTo(x+s+d,y-d); ctx.stroke();
+    if(kind==='walker') drawWalkerIcon(x+s/2, y+s/2-4); else if(kind==='crush') drawCrushIcon(x+s/2, y+s/2); else drawDinoIcon(x+s/2, y+s/2-2);
+    ctx.fillStyle='#eaf4ff'; ctx.font='13px "VT323", monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(label, x+s/2, y+s+16);
+    ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+  }
+  function drawHub(){
+    const g=ctx.createRadialGradient(W/2,H/2,20,W/2,H/2,330); g.addColorStop(0,'#1a44ff'); g.addColorStop(1,'#060f55'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='rgba(90,160,255,.30)'; ctx.lineWidth=1;
+    for(let x=0;x<=W;x+=32){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+    for(let y=0;y<=H;y+=32){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+    ctx.fillStyle='#cfe6ff'; ctx.font='22px "VT323", monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('CHOOSE A GAME', W/2, 40);
+    ctx.font='14px "VT323", monospace'; ctx.fillStyle='#9fc2ff'; ctx.fillText('click a cube to play', W/2, 62);
+    drawGameCube(HUBL, 'LINE WALKER', 'walker');
+    drawGameCube(HUBM, 'FINAL CRUSH', 'crush');
+    drawGameCube(HUBR, 'DINO RUN', 'dino');
+    ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+  }
+
+  function render(){
+    drawHub();
+    drawCoinBall();
+    requestAnimationFrame(render);
+  }
+
+  let loadingGame = false, loaderTimer = null, loadStart = 0;
+  function hideLoader(){ loadingGame = false; clearTimeout(loaderTimer); loader.classList.remove('on'); }
+  function readyLoader(){ if(!loadingGame) return; clearTimeout(loaderTimer); loaderTimer = setTimeout(hideLoader, Math.max(0, 450 - (Date.now() - loadStart))); }   // hide after the game actually paints (min show so the spinner is seen)
+  function openGame(src){ loadingGame = true; loadStart = Date.now(); loader.classList.add('on'); frame.src = src; frameWrap.classList.add('on'); clearTimeout(loaderTimer); loaderTimer = setTimeout(hideLoader, 10000); }   // show the spinner; 10s safety hide if a game never reports ready
+  function closeGame(){ hideLoader(); frameWrap.classList.remove('on'); frame.src = 'about:blank'; coins = loadCoins(); }   // stop the game; refresh coin total
+  backBtn.addEventListener('click', closeGame);
+  window.addEventListener('message', (e)=>{ if(e.data==='cubes') closeGame(); else if(e.data==='game-ready') readyLoader(); });   // 'cubes' = go home; 'game-ready' = the game has finished loading
+
+  function pt(e){ const r=canvas.getBoundingClientRect(); return { mx:(e.clientX-r.left)/r.width*W, my:(e.clientY-r.top)/r.height*H }; }
+  canvas.addEventListener('pointerdown', (e)=>{
+    e.preventDefault();
+    const p = pt(e);
+    if(inRect(cubeRect(HUBL), p.mx, p.my)) openGame('walker.html');        // the walking game
+    else if(inRect(cubeRect(HUBM), p.mx, p.my)) openGame('final-crush.html'); // Final Crush
+    else if(inRect(cubeRect(HUBR), p.mx, p.my)) openGame('temple-dash.html'); // Temple Dash
+  }, {passive:false});
+
+  const wplay = document.getElementById('wplay'), welcome = document.getElementById('welcome');
+  if(wplay && welcome){ wplay.addEventListener('click', ()=>{ welcome.classList.add('hidden'); try{ canvas.focus(); }catch(_){ } }); }   // dismiss the welcome screen and show the cubes
+  function boot(){ requestAnimationFrame(render); }
+  if(window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot); else boot();
+})();
+</script>
